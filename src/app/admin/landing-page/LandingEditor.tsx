@@ -5,7 +5,8 @@ import Image from "next/image";
 import { updateLandingSettings } from "@/app/actions";
 import { DEFAULT_LANDING_SETTINGS, LandingSettings } from "@/lib/landing-settings";
 import SubmitButton from "@/components/SubmitButton";
-import { Plus, Trash2, LayoutGrid, Award, Info, Milestone, RefreshCw } from "lucide-react";
+import { uploadFileDirectWithProgress } from "@/lib/direct-upload";
+import { Plus, Trash2, LayoutGrid, Award, Info, Milestone, RefreshCw, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 
 interface LandingEditorProps {
   initialSettings: LandingSettings;
@@ -15,6 +16,12 @@ export default function LandingEditor({ initialSettings }: LandingEditorProps) {
   const [activeTab, setActiveTab] = useState<"hero" | "about" | "value-props" | "process" | "contact">("hero");
   const [settings, setSettings] = useState<LandingSettings>(initialSettings);
   const [status, setStatus] = useState<{ success: boolean; message: string } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState(0);
+  const [uploadLabel, setUploadLabel] = useState("");
+  const [heroFile1, setHeroFile1] = useState<File | null>(null);
+  const [heroFile2, setHeroFile2] = useState<File | null>(null);
+  const [aboutFile, setAboutFile] = useState<File | null>(null);
 
   // Handle simple input changes
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -58,23 +65,124 @@ export default function LandingEditor({ initialSettings }: LandingEditorProps) {
   // Form submit handler
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSaving) return;
+
     setStatus(null);
-
-    const formData = new FormData(e.currentTarget);
-
-    // Append JSON lists
-    formData.append("value_props_list_json", JSON.stringify(valueProps));
-    formData.append("process_steps_list_json", JSON.stringify(processSteps));
+    setIsSaving(true);
+    setUploadPercent(0);
+    setUploadLabel("Preparing changes...");
 
     try {
+      let hero1Url = settings.hero_image1;
+      let hero2Url = settings.hero_image2;
+      let aboutUrl = settings.about_image;
+
+      const filesToUpload: Array<{
+        key: "hero1" | "hero2" | "about";
+        label: string;
+        file: File;
+      }> = [];
+      if (heroFile1) filesToUpload.push({ key: "hero1", label: "Hero Image 1", file: heroFile1 });
+      if (heroFile2) filesToUpload.push({ key: "hero2", label: "Hero Image 2", file: heroFile2 });
+      if (aboutFile) filesToUpload.push({ key: "about", label: "About Image", file: aboutFile });
+
+      for (let i = 0; i < filesToUpload.length; i++) {
+        const item = filesToUpload[i];
+        setUploadLabel(
+          `Uploading ${item.label} (${i + 1} of ${filesToUpload.length})...`
+        );
+        const uploaded = await uploadFileDirectWithProgress(
+          item.file,
+          ({ percent }) => {
+            const overall = Math.round(
+              ((i * 100 + percent) / (filesToUpload.length * 100)) * 100
+            );
+            setUploadPercent(overall);
+          },
+          "landing"
+        );
+        if (item.key === "hero1") hero1Url = uploaded.publicUrl;
+        if (item.key === "hero2") hero2Url = uploaded.publicUrl;
+        if (item.key === "about") aboutUrl = uploaded.publicUrl;
+      }
+
+      setUploadPercent(100);
+      setUploadLabel("100% Uploaded — Saving landing page settings...");
+
+      const formData = new FormData();
+      const textFields: Array<keyof LandingSettings> = [
+        "hero_badge",
+        "hero_title",
+        "hero_subtitle",
+        "hero_button_text",
+        "hero_button_link",
+        "hero_stat1_value",
+        "hero_stat1_label",
+        "hero_stat2_value",
+        "hero_stat2_label",
+        "hero_stat3_value",
+        "hero_stat3_label",
+        "about_label",
+        "about_title",
+        "about_text_p1",
+        "about_text_p2",
+        "about_quote",
+        "about_accent_title",
+        "about_accent_subtitle",
+        "value_props_label",
+        "value_props_title",
+        "value_props_desc",
+        "process_label",
+        "process_title",
+        "contact_phone_primary",
+        "contact_phone_secondary",
+        "contact_email_primary",
+        "contact_email_secondary",
+        "contact_address_line1",
+        "contact_address_line2",
+        "document_letterhead_url",
+        "document_signature_url",
+      ];
+      textFields.forEach((field) => {
+        const val = settings[field];
+        formData.append(field, typeof val === "string" ? val : "");
+      });
+
+      formData.append("existing_hero_image1", hero1Url || "");
+      formData.append("existing_hero_image2", hero2Url || "");
+      formData.append("existing_about_image", aboutUrl || "");
+      formData.append("value_props_list_json", JSON.stringify(valueProps));
+      formData.append("process_steps_list_json", JSON.stringify(processSteps));
+
       const res = await updateLandingSettings(formData);
       if (res?.success) {
-        setStatus({ success: true, message: "Landing page updated successfully!" });
+        setSettings((prev) => ({
+          ...prev,
+          hero_image1: hero1Url,
+          hero_image2: hero2Url,
+          about_image: aboutUrl,
+        }));
+        setHeroFile1(null);
+        setHeroFile2(null);
+        setAboutFile(null);
+        setStatus({
+          success: true,
+          message: "100% Complete — Landing page uploaded and updated successfully!",
+        });
       } else {
-        setStatus({ success: false, message: res?.error || "Failed to update landing page." });
+        setStatus({
+          success: false,
+          message: res?.error || "Failed to update landing page.",
+        });
       }
     } catch (err: any) {
-      setStatus({ success: false, message: err.message || "An unexpected error occurred." });
+      setStatus({
+        success: false,
+        message: err.message || "An unexpected error occurred.",
+      });
+    } finally {
+      setIsSaving(false);
+      setUploadLabel("");
     }
   };
 
@@ -266,8 +374,10 @@ export default function LandingEditor({ initialSettings }: LandingEditorProps) {
                   name="hero_image1_file"
                   accept="image/*"
                   onChange={(e) => {
-                    if (e.target.files?.[0]) {
-                      setHeroImage1Preview(URL.createObjectURL(e.target.files[0]));
+                    const f = e.target.files?.[0] || null;
+                    setHeroFile1(f);
+                    if (f) {
+                      setHeroImage1Preview(URL.createObjectURL(f));
                     }
                   }}
                   className="w-full text-xs text-[#1D1D1D]/70 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-[#1D1D1D] file:text-white hover:file:bg-[#FD630A] transition-all cursor-pointer"
@@ -286,8 +396,10 @@ export default function LandingEditor({ initialSettings }: LandingEditorProps) {
                   name="hero_image2_file"
                   accept="image/*"
                   onChange={(e) => {
-                    if (e.target.files?.[0]) {
-                      setHeroImage2Preview(URL.createObjectURL(e.target.files[0]));
+                    const f = e.target.files?.[0] || null;
+                    setHeroFile2(f);
+                    if (f) {
+                      setHeroImage2Preview(URL.createObjectURL(f));
                     }
                   }}
                   className="w-full text-xs text-[#1D1D1D]/70 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-[#1D1D1D] file:text-white hover:file:bg-[#FD630A] transition-all cursor-pointer"
@@ -393,8 +505,10 @@ export default function LandingEditor({ initialSettings }: LandingEditorProps) {
                 name="about_image_file"
                 accept="image/*"
                 onChange={(e) => {
-                  if (e.target.files?.[0]) {
-                    setAboutImagePreview(URL.createObjectURL(e.target.files[0]));
+                  const f = e.target.files?.[0] || null;
+                  setAboutFile(f);
+                  if (f) {
+                    setAboutImagePreview(URL.createObjectURL(f));
                   }
                 }}
                 className="w-full text-xs text-[#1D1D1D]/70 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-[#1D1D1D] file:text-white hover:file:bg-[#FD630A] transition-all cursor-pointer"
@@ -667,13 +781,51 @@ export default function LandingEditor({ initialSettings }: LandingEditorProps) {
 
       </div>
 
-      {/* Save Button */}
-      <div className="border-t border-[#1D1D1D]/5 pt-6 flex justify-end">
-        <SubmitButton
-          defaultText="Save All Changes"
-          loadingText="Saving adjustments..."
-          className="bg-[#FD630A] text-white hover:bg-[#e05304] transition-colors px-8 py-3.5 rounded-full text-sm font-bold shadow-lg shadow-[#FD630A]/20"
-        />
+      {/* Save Area with Live % Progress & Success Feedback */}
+      <div className="border-t border-[#1D1D1D]/10 pt-6 space-y-4">
+        {isSaving && (
+          <div className="p-4 rounded-xl bg-[#FD630A]/5 border border-[#FD630A]/30 space-y-2">
+            <div className="flex items-center justify-between text-xs font-extrabold text-[#1D1D1D]">
+              <span className="flex items-center gap-2">
+                <Loader2 size={15} className="animate-spin text-[#FD630A]" />
+                <span>{uploadLabel || "Uploading & saving..."}</span>
+              </span>
+              <span className="text-[#FD630A]">{uploadPercent}%</span>
+            </div>
+            <div className="w-full h-2.5 bg-white rounded-full overflow-hidden border border-black/5">
+              <div
+                className="h-full bg-[#FD630A] transition-all duration-150 rounded-full"
+                style={{ width: `${uploadPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {status && (
+          <div
+            className={`p-4 rounded-xl text-sm font-bold border flex items-center gap-2.5 ${
+              status.success
+                ? "bg-emerald-50 text-emerald-900 border-emerald-300"
+                : "bg-red-50 text-red-900 border-red-300"
+            }`}
+          >
+            {status.success ? (
+              <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle size={18} className="text-red-600 shrink-0" />
+            )}
+            <span>{status.message}</span>
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <SubmitButton
+            isLoading={isSaving}
+            defaultText="Save All Changes"
+            loadingText={`Uploading & Saving (${uploadPercent}%)...`}
+            className="bg-[#FD630A] text-white hover:bg-[#e05304] transition-colors px-8 py-3.5 rounded-full text-sm font-bold shadow-lg shadow-[#FD630A]/20"
+          />
+        </div>
       </div>
     </form>
   );

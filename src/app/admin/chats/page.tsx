@@ -26,11 +26,17 @@ export default async function AdminChatsPage() {
   const threadsMap: Record<string, { user_id: string; user_email: string; last_message: string; last_date: string }> = {};
 
   allMessages.forEach((msg) => {
+    const existing = threadsMap[msg.user_id];
+    const visitorEmail =
+      msg.sender === "visitor" && msg.user_email
+        ? msg.user_email
+        : existing?.user_email || msg.user_email || "User Account";
+
     threadsMap[msg.user_id] = {
       user_id: msg.user_id,
-      user_email: msg.user_email || "User Account",
+      user_email: visitorEmail,
       last_message: msg.message,
-      last_date: msg.created_at
+      last_date: msg.created_at,
     };
   });
 

@@ -2,12 +2,16 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Newsletter from "@/components/Newsletter";
 import Image from "next/image";
-import { Globe, Shield, Zap, Users } from "lucide-react";
+import { getLandingSettings } from "@/lib/landing-settings-api";
 
-export default function AboutPage() {
+export const revalidate = 0;
+
+export default async function AboutPage() {
+  const settings = await getLandingSettings();
+
   return (
     <main className="min-h-screen bg-[#F7F3E6]">
-      <Navbar />
+      <Navbar settings={settings} />
       
       {/* --- REDESIGNED ABOUT HERO --- */}
       <section className="relative min-h-screen flex items-center pt-48 pb-32 overflow-hidden">
@@ -140,7 +144,7 @@ export default function AboutPage() {
         <Newsletter />
       </div>
 
-      <Footer />
+      <Footer settings={settings} />
     </main>
   );
 }

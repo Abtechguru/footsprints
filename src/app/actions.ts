@@ -6,6 +6,80 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase-server";
 
 
+export async function saveProductRecord(payload: {
+  name: string;
+  category: string;
+  size: string;
+  imageUrl: string;
+}) {
+  const auth = await verifyActiveAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const { name, category, size, imageUrl } = payload;
+  if (!name?.trim() || !category?.trim() || !size || !imageUrl) {
+    return { success: false, error: "All product fields and image are required." };
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("products")
+    .insert([{ name: name.trim(), category: category.trim(), image: imageUrl, size }])
+    .select()
+    .single();
+
+  if (error) {
+    console.error(error);
+    return { success: false, error: error.message };
+  }
+
+  revalidatePath("/");
+  revalidatePath("/products");
+  revalidatePath("/admin/products");
+  return { success: true, product: data };
+}
+
+export async function saveTeamMemberRecord(payload: {
+  id?: string;
+  name: string;
+  role: string;
+  email?: string;
+  imageUrl: string;
+}) {
+  const auth = await verifyActiveAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const { id, name, role, email, imageUrl } = payload;
+  if (!name?.trim() || !role?.trim() || !imageUrl) {
+    return { success: false, error: "Name, role, and profile picture are required." };
+  }
+
+  if (id) {
+    const { data, error } = await supabaseAdmin
+      .from("team_members")
+      .update({ name: name.trim(), role: role.trim(), email: email?.trim() || null, image: imageUrl })
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error) return { success: false, error: error.message };
+    revalidatePath("/");
+    revalidatePath("/our-team");
+    revalidatePath("/admin/team");
+    return { success: true, member: data };
+  } else {
+    const { data, error } = await supabaseAdmin
+      .from("team_members")
+      .insert([{ name: name.trim(), role: role.trim(), email: email?.trim() || null, image: imageUrl }])
+      .select()
+      .single();
+
+    if (error) return { success: false, error: error.message };
+    revalidatePath("/");
+    revalidatePath("/our-team");
+    revalidatePath("/admin/team");
+    return { success: true, member: data };
+  }
+}
+
 export async function addProduct(formData: FormData) {
   const name = formData.get("name") as string;
   const category = formData.get("category") as string;
@@ -463,13 +537,15 @@ export async function deleteReceipt(id: string) {
 }
 
 export async function saveInvoice(invoiceData: any) {
-  const { headerTitle, invoiceNo, clientName, clientAddress, date, items, totalAmount, notes } = invoiceData;
+  const { headerTitle, invoiceNo, clientName, clientEmail, clientAddress, date, items, totalAmount, notes } = invoiceData;
 
   const headerVal = headerTitle || "PROFORMA INVOICE";
+  const normalizedClientEmail = clientEmail ? String(clientEmail).trim().toLowerCase() : null;
 
   const payload: any = {
     invoice_no: invoiceNo,
     client_name: clientName,
+    client_email: normalizedClientEmail,
     client_address: clientAddress,
     date: date,
     items: items,
@@ -493,6 +569,7 @@ export async function saveInvoice(invoiceData: any) {
     if (error.code === "23505") {
       const updatePayload: any = {
         client_name: clientName,
+        client_email: normalizedClientEmail,
         client_address: clientAddress,
         date: date,
         items: items,
@@ -523,6 +600,7 @@ export async function saveInvoice(invoiceData: any) {
         return { success: false, error: updateError.message };
       }
       revalidatePath("/admin/invoices");
+      revalidatePath("/portal");
       return { success: true, invoice: updateData?.[0] };
     }
 
@@ -530,7 +608,84 @@ export async function saveInvoice(invoiceData: any) {
   }
 
   revalidatePath("/admin/invoices");
+  revalidatePath("/portal");
   return { success: true, invoice: data?.[0] };
+}
+
+export async function submitContactInquiry(formData: FormData) {
+  const name = (formData.get("name") as string || "").trim();
+  const email = (formData.get("email") as string || "").trim();
+  const subject = (formData.get("subject") as string || "").trim();
+  const message = (formData.get("message") as string || "").trim();
+
+  if (!name || !email || !message) {
+    return { success: false, error: "Please fill in your name, email address, and message." };
+  }
+
+  // Determine destination email from landing_page_settings
+  let destEmail = "info@footprintsenergy.com";
+  try {
+    const { data: settingsRow } = await supabaseAdmin
+      .from("landing_page_settings")
+      .select("contact_email_primary")
+      .eq("id", 1)
+      .maybeSingle();
+    if (settingsRow?.contact_email_primary) {
+      destEmail = settingsRow.contact_email_primary;
+    }
+  } catch {
+    // fallback to default
+  }
+
+  // Send via Resend if configured
+  const resendApiKey = process.env.RESEND_API_KEY;
+  if (resendApiKey) {
+    try {
+      const { Resend } = await import("resend");
+      const resend = new Resend(resendApiKey);
+      await resend.emails.send({
+        from: "FootprintsEnergy <inquiries@footprints-energy.com>",
+        to: destEmail,
+        replyTo: email,
+        subject: subject ? `[Website Inquiry] ${subject}` : `[Website Inquiry] Message from ${name}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; border: 1px solid #eee; border-radius: 10px; color: #1D1D1D;">
+            <h2 style="color: #FD630A; margin-top: 0;">New Website Contact Inquiry</h2>
+            <p><strong>From:</strong> ${name} (${email})</p>
+            <p><strong>Subject:</strong> ${subject || "General Inquiry"}</p>
+            <hr style="border: 0; border-top: 1px solid #eee; margin: 16px 0;" />
+            <p style="white-space: pre-line; line-height: 1.6;">${message}</p>
+          </div>
+        `,
+      });
+    } catch (err) {
+      console.error("Resend contact inquiry error:", err);
+    }
+  }
+
+  // Also attempt to log in orders/inquiries table if visitor is signed in (or if nullable)
+  try {
+    const supabaseServer = await createClient();
+    const { data: { user } } = await supabaseServer.auth.getUser();
+    if (user) {
+      await supabaseAdmin.from("orders").insert([
+        {
+          user_id: user.id,
+          user_email: email || user.email,
+          product_id: "contact-inquiry",
+          product_name: subject ? `Inquiry: ${subject}` : "General Trade Inquiry",
+          quantity: "Contact Form",
+          notes: `From ${name} (${email}): ${message}`,
+          status: "pending",
+        },
+      ]);
+      revalidatePath("/admin/orders");
+    }
+  } catch {
+    // non-fatal
+  }
+
+  return { success: true };
 }
 
 export async function deleteInvoice(id: string) {
@@ -741,6 +896,129 @@ export async function updateDocumentAssets(letterheadUrl: string | null, signatu
   return { success: true };
 }
 
+async function verifyActiveAdmin() {
+  const supabaseServer = await createClient();
+  const { data: { user } } = await supabaseServer.auth.getUser();
+  if (!user) {
+    return { ok: false as const, error: "Your admin session expired. Please sign in again." };
+  }
+  const { data: profile } = await supabaseAdmin
+    .from("staff_profiles")
+    .select("is_active")
+    .eq("id", user.id)
+    .single();
+
+  if (!profile || profile.is_active === false) {
+    return { ok: false as const, error: "Restricted access." };
+  }
+  return { ok: true as const, user };
+}
+
+export async function createSessionMediaUploadUrl(
+  fileName: string,
+  contentType: string,
+  folder: string = "sessions"
+) {
+  const auth = await verifyActiveAdmin();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const safeFolder = (folder || "sessions").toLowerCase().replace(/[^a-z0-9-_]/g, "") || "sessions";
+  const rawExt = (fileName.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+  const safeBase = fileName
+    .replace(/\.[^/.]+$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "media";
+
+  const storagePath = `${safeFolder}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}-${safeBase}.${rawExt}`;
+
+  const { data, error } = await supabaseAdmin.storage
+    .from("images")
+    .createSignedUploadUrl(storagePath, { upsert: true });
+
+  if (error || !data) {
+    console.error("Failed to create signed upload URL:", error);
+    return { success: false, error: error?.message || "Could not prepare upload URL" };
+  }
+
+  const { data: publicUrlData } = supabaseAdmin.storage
+    .from("images")
+    .getPublicUrl(storagePath);
+
+  const isVideo =
+    (contentType || "").startsWith("video/") ||
+    ["mp4", "mov", "webm", "m4v", "avi", "mkv", "ogg"].includes(rawExt);
+
+  return {
+    success: true,
+    signedUrl: data.signedUrl,
+    token: data.token,
+    path: storagePath,
+    publicUrl: publicUrlData.publicUrl,
+    mediaType: (isVideo ? "video" : "image") as "image" | "video",
+  };
+}
+
+export async function saveMediaSessionRecord(payload: {
+  id?: string;
+  title: string;
+  date: string;
+  description?: string;
+  media_urls: Array<{ url: string; type: "image" | "video"; name?: string }>;
+}) {
+  const auth = await verifyActiveAdmin();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const title = (payload.title || "").trim();
+  const date = (payload.date || "").trim();
+  const description = (payload.description || "").trim();
+  const media_urls = Array.isArray(payload.media_urls) ? payload.media_urls : [];
+
+  if (!title || !date) {
+    return { success: false, error: "Session title and date are required." };
+  }
+
+  if (payload.id) {
+    const { data, error } = await supabaseAdmin
+      .from("media_sessions")
+      .update({ title, description, date, media_urls })
+      .eq("id", payload.id)
+      .select()
+      .single();
+
+    if (error) {
+      console.error("Error updating media session:", error);
+      return { success: false, error: error.message };
+    }
+
+    revalidatePath("/");
+    revalidatePath("/sessions");
+    revalidatePath("/admin/sessions");
+    return { success: true, session: data };
+  } else {
+    const { data, error } = await supabaseAdmin
+      .from("media_sessions")
+      .insert([{ title, description, date, media_urls }])
+      .select()
+      .single();
+
+    if (error) {
+      console.error("Error inserting media session:", error);
+      return { success: false, error: error.message };
+    }
+
+    revalidatePath("/");
+    revalidatePath("/sessions");
+    revalidatePath("/admin/sessions");
+    return { success: true, session: data };
+  }
+}
+
 export async function addMediaSession(formData: FormData) {
   const title = formData.get("title") as string;
   const description = formData.get("description") as string;
@@ -763,7 +1041,7 @@ export async function addMediaSession(formData: FormData) {
       
       if (uploadError) {
         console.error("Failed to upload file in session:", file.name, uploadError);
-        continue;
+        return { success: false, error: `Failed to upload ${file.name}: ${uploadError.message}` };
       }
 
       const { data } = supabaseAdmin.storage.from('images').getPublicUrl(fileName);
@@ -784,18 +1062,25 @@ export async function addMediaSession(formData: FormData) {
     return { success: false, error: error.message };
   }
 
+  revalidatePath("/");
   revalidatePath("/sessions");
   revalidatePath("/admin/sessions");
   return { success: true };
 }
 
 export async function deleteMediaSession(id: string) {
+  const auth = await verifyActiveAdmin();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
   const { error } = await supabaseAdmin.from("media_sessions").delete().eq("id", id);
   if (error) {
     console.error("Error deleting media session:", error);
     return { success: false, error: error.message };
   }
 
+  revalidatePath("/");
   revalidatePath("/sessions");
   revalidatePath("/admin/sessions");
   return { success: true };

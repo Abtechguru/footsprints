@@ -18,6 +18,7 @@ interface SavedInvoice {
   id: string;
   invoice_no: string;
   client_name: string;
+  client_email?: string;
   client_address: string;
   date: string;
   items: InvoiceItem[];
@@ -36,6 +37,7 @@ export default function InvoiceClient({ products, initialInvoices, isMasterAdmin
     invoiceNo: `INV-${Math.floor(1000 + Math.random() * 9000)}`,
     date: new Date().toLocaleDateString("en-US"),
     clientName: "John Doe & Co.",
+    clientEmail: "",
     clientAddress: "123 Business Rd, suite 100",
     notes: "Please review the quotation details above. This quotation is valid for 15 days.",
     companyName: "Footprints Energy",
@@ -110,6 +112,7 @@ export default function InvoiceClient({ products, initialInvoices, isMasterAdmin
       headerTitle: formData.headerTitle,
       invoiceNo: formData.invoiceNo,
       clientName: formData.clientName,
+      clientEmail: formData.clientEmail,
       clientAddress: formData.clientAddress,
       date: formData.date,
       items: items.map(item => ({
@@ -157,6 +160,7 @@ export default function InvoiceClient({ products, initialInvoices, isMasterAdmin
       invoiceNo: inv.invoice_no,
       date: inv.date,
       clientName: inv.client_name,
+      clientEmail: inv.client_email || "",
       clientAddress: inv.client_address,
       notes: inv.notes || ""
     });
@@ -201,6 +205,7 @@ export default function InvoiceClient({ products, initialInvoices, isMasterAdmin
                   invoiceNo: `INV-${Math.floor(1000 + Math.random() * 9000)}`,
                   date: new Date().toLocaleDateString("en-US"),
                   clientName: "John Doe & Co.",
+                  clientEmail: "",
                   clientAddress: "123 Business Rd, suite 100",
                   notes: "Please review the quotation details above. This quotation is valid for 15 days.",
                   companyName: "Footprints Energy",
@@ -264,9 +269,15 @@ export default function InvoiceClient({ products, initialInvoices, isMasterAdmin
               </div>
             </div>
 
-            <div className="flex flex-col space-y-2">
-              <label className="text-sm font-bold text-[#1D1D1D]/70">Client Name</label>
-              <input type="text" name="clientName" value={formData.clientName} onChange={(e) => { handleChange(e); }} placeholder="Company or Individual" className="border border-[#1D1D1D]/10 rounded-lg px-4 py-2 focus:outline-none focus:border-[#FD630A]" />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="flex flex-col space-y-2">
+                <label className="text-sm font-bold text-[#1D1D1D]/70">Client Name</label>
+                <input type="text" name="clientName" value={formData.clientName} onChange={(e) => { handleChange(e); }} placeholder="Company or Individual" className="border border-[#1D1D1D]/10 rounded-lg px-4 py-2 focus:outline-none focus:border-[#FD630A]" />
+              </div>
+              <div className="flex flex-col space-y-2">
+                <label className="text-sm font-bold text-[#1D1D1D]/70">Client Portal Email (Optional)</label>
+                <input type="email" name="clientEmail" value={formData.clientEmail} onChange={(e) => { handleChange(e); }} placeholder="client@company.com" className="border border-[#1D1D1D]/10 rounded-lg px-4 py-2 focus:outline-none focus:border-[#FD630A]" />
+              </div>
             </div>
 
             <div className="flex flex-col space-y-2">

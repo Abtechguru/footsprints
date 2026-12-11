@@ -62,6 +62,11 @@ export default function PortalClient({
   // Invoices State
   const [invoicesList, setInvoicesList] = useState(initialInvoices);
   const [activeInvoice, setActiveInvoice] = useState<any | null>(null);
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   // Chat State
   const [chatList, setChatList] = useState(initialChats);
@@ -559,19 +564,25 @@ export default function PortalClient({
                       </div>
 
                       <div className="pt-4 border-t border-[#1D1D1D]/5">
-                        <PDFDownloadLink
-                          document={<InvoicePDF data={invoiceData} />}
-                          fileName={`Invoice_${invoice.invoice_no}.pdf`}
-                          className="w-full flex items-center justify-center space-x-2 bg-[#1D1D1D] hover:bg-[#FD630A] transition-colors text-white font-bold py-3.5 rounded-lg text-xs uppercase tracking-widest"
-                        >
-                          {/* @ts-ignore */}
-                          {({ loading }) => (
-                            <>
-                              <Download size={14} />
-                              <span>{loading ? "Compiling..." : "Download PDF"}</span>
-                            </>
-                          )}
-                        </PDFDownloadLink>
+                        {isClient ? (
+                          <PDFDownloadLink
+                            document={<InvoicePDF data={invoiceData} />}
+                            fileName={`Invoice_${invoice.invoice_no}.pdf`}
+                            className="w-full flex items-center justify-center space-x-2 bg-[#1D1D1D] hover:bg-[#FD630A] transition-colors text-white font-bold py-3.5 rounded-lg text-xs uppercase tracking-widest"
+                          >
+                            {/* @ts-ignore */}
+                            {({ loading }) => (
+                              <>
+                                <Download size={14} />
+                                <span>{loading ? "Compiling..." : "Download PDF"}</span>
+                              </>
+                            )}
+                          </PDFDownloadLink>
+                        ) : (
+                          <div className="w-full flex items-center justify-center space-x-2 bg-[#1D1D1D]/60 text-white font-bold py-3.5 rounded-lg text-xs uppercase tracking-widest">
+                            <span>Preparing PDF...</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

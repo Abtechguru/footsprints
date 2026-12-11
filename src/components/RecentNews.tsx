@@ -37,7 +37,12 @@ export default async function RecentNews() {
             const previewUrl = preview?.url || "/images/10-of-the-Healthiest-Vegetables-You-Can-Eat.jpeg";
 
             return (
-              <NewsCard key={session.id} session={session} previewUrl={previewUrl} />
+              <NewsCard
+                key={session.id}
+                session={session}
+                previewUrl={previewUrl}
+                previewType={preview?.type}
+              />
             );
           })}
 

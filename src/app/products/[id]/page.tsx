@@ -4,6 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { CheckCircle2, Package, Globe, Users, ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+import { getLandingSettings } from "@/lib/landing-settings-api";
+
+export const revalidate = 0;
 
 // Centralized Product Data
 const productsData = [
@@ -172,17 +176,68 @@ const productsData = [
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const product = productsData.find(p => p.id === id);
-  
+  const settings = await getLandingSettings();
+
+  let product = productsData.find((p) => p.id === id);
+
+  // If not matched by static slug, look up in Supabase products table (UUIDs from homepage/admin)
+  if (!product) {
+    const { data: dbProduct } = await supabase
+      .from("products")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (dbProduct) {
+      const normalizedDbName = (dbProduct.name || "").trim().toLowerCase();
+      const matchedSpec = productsData.find(
+        (p) =>
+          p.name.toLowerCase() === normalizedDbName ||
+          p.id === normalizedDbName.replace(/[^a-z0-9]+/g, "-")
+      );
+
+      product = {
+        id: String(dbProduct.id),
+        name: dbProduct.name,
+        category: dbProduct.category || matchedSpec?.category || "Global Commodity",
+        image: dbProduct.image || matchedSpec?.image || "/images/Black-Pepper.jpeg",
+        subtitle: matchedSpec?.subtitle || `Export-Grade ${dbProduct.name}`,
+        shortDesc:
+          dbProduct.description ||
+          matchedSpec?.shortDesc ||
+          `${dbProduct.name} sourced and supplied by Footprints Energy under strict international quality, moisture, and logistics standards for global offtakers.`,
+        range: matchedSpec?.range || [
+          `Verified ${dbProduct.name} export grade`,
+          "Consistent purity and moisture control",
+          "Custom specification matching available on request",
+        ],
+        quality: matchedSpec?.quality || [
+          "SGS / Intertek third-party inspection available",
+          "Strict international export compliance",
+          "Traceable producer-to-port supply chain",
+        ],
+        packaging: matchedSpec?.packaging || [
+          "Standard export packaging (25kg / 50kg bags or cartons)",
+          "Containerized and bulk vessel shipments supported",
+        ],
+        idealFor: matchedSpec?.idealFor || [
+          "Industrial processors & manufacturers",
+          "Wholesale distributors & import desks",
+          "Global commercial offtakers",
+        ],
+      };
+    }
+  }
+
   if (!product) {
     return notFound();
   }
 
-  const relatedProducts = productsData.filter(p => p.id !== product.id).slice(0, 4);
+  const relatedProducts = productsData.filter((p) => p.id !== product.id && p.name !== product.name).slice(0, 4);
 
   return (
     <main className="min-h-screen bg-[#F7F3E6]">
-      <Navbar />
+      <Navbar settings={settings} />
 
       {/* --- HERO / BREADCRUMB --- */}
       <section className="relative pt-40 pb-20 bg-[#1D1D1D] text-white overflow-hidden">
@@ -356,7 +411,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         </div>
       </section>
 
-      <Footer />
+      <Footer settings={settings} />
     </main>
   );
 }

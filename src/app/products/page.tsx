@@ -4,8 +4,17 @@ import Newsletter from "@/components/Newsletter";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight, Wind, Activity, Box } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { getLandingSettings } from "@/lib/landing-settings-api";
 
-export default function ProductsPage() {
+export const revalidate = 0;
+
+export default async function ProductsPage() {
+  const settings = await getLandingSettings();
+  const { data: dbProducts } = await supabase
+    .from("products")
+    .select("*")
+    .order("created_at", { ascending: false });
   const categories = [
     {
       title: "Agriculture & Grains",
@@ -39,9 +48,31 @@ export default function ProductsPage() {
     }
   ];
 
+  // Append any newly added admin products from Supabase that aren't already in static catalog
+  const existingNames = new Set(
+    categories.flatMap((c) => c.products.map((p) => p.name.trim().toLowerCase()))
+  );
+  const extraDbProducts = (dbProducts || []).filter(
+    (p) => p.name && !existingNames.has(String(p.name).trim().toLowerCase())
+  );
+  if (extraDbProducts.length > 0) {
+    categories.unshift({
+      title: "Featured Portfolio Additions",
+      icon: <Box className="text-[#FD630A]" size={20} />,
+      products: extraDbProducts.map((p) => ({
+        name: p.name,
+        id: String(p.id),
+        desc:
+          p.description ||
+          `Export-grade ${p.name} (${p.category || "Commodity"}) available for global supply and bulk trade inquiries.`,
+        image: p.image || "/images/Black-Pepper.jpeg",
+      })),
+    });
+  }
+
   return (
     <main className="min-h-screen bg-[#F7F3E6]">
-      <Navbar />
+      <Navbar settings={settings} />
 
       {/* --- PRODUCTS HERO --- */}
       <section className="relative pt-48 pb-32 overflow-hidden">
@@ -221,7 +252,7 @@ export default function ProductsPage() {
       </section>
 
       <Newsletter />
-      <Footer />
+      <Footer settings={settings} />
     </main>
   );
 }

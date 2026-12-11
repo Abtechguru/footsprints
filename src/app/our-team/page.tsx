@@ -3,11 +3,13 @@ import Footer from "@/components/Footer";
 import Newsletter from "@/components/Newsletter";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
+import { getLandingSettings } from "@/lib/landing-settings-api";
 import { Mail } from "lucide-react";
 
 export const revalidate = 0;
 
 export default async function TeamPage() {
+  const settings = await getLandingSettings();
   const { data: team } = await supabase
     .from("team_members")
     .select("*")
@@ -15,7 +17,7 @@ export default async function TeamPage() {
 
   return (
     <main className="min-h-screen bg-[#F7F3E6]">
-      <Navbar />
+      <Navbar settings={settings} />
 
       {/* --- TEAM HERO --- */}
       <section className="relative pt-48 pb-32 overflow-hidden text-center">
@@ -131,7 +133,7 @@ export default async function TeamPage() {
         <Newsletter />
       </div>
 
-      <Footer />
+      <Footer settings={settings} />
     </main>
   );
 }

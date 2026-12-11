@@ -1,13 +1,15 @@
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
-import { Calendar, Film, Play, ArrowLeft } from "lucide-react";
-import Image from "next/image";
+import { getLandingSettings } from "@/lib/landing-settings-api";
+import { Calendar, Film, ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import SessionMediaGrid from "./SessionMediaGrid";
 
 export const revalidate = 0; // Fresh fetching
 
 export default async function SessionsPage() {
+  const settings = await getLandingSettings();
   let sessions: any[] = [];
   let errorMsg = null;
 
@@ -28,7 +30,7 @@ export default async function SessionsPage() {
 
   return (
     <div className="min-h-screen bg-[#F7F3E6] flex flex-col justify-between font-sans">
-      <Navbar />
+      <Navbar settings={settings} />
 
       <main className="flex-1 pt-36 pb-20 px-6 sm:px-12 max-w-7xl mx-auto w-full relative z-10">
         
@@ -91,54 +93,7 @@ export default async function SessionsPage() {
 
                 {/* Right Side: Media Showcase Grid (col 8) */}
                 <div className="lg:col-span-8">
-                  {media.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {media.map((item: any, idx: number) => {
-                        const isVideo = item.type === "video";
-                        return (
-                          <div 
-                            key={idx}
-                            className={`group relative overflow-hidden bg-[#F7F3E6] border border-[#1D1D1D]/5 rounded-sm aspect-video ${
-                              media.length === 1 ? "sm:col-span-2 aspect-[16/9]" : ""
-                            }`}
-                          >
-                            {isVideo ? (
-                              <div className="w-full h-full relative">
-                                <video 
-                                  src={item.url} 
-                                  controls 
-                                  preload="metadata" 
-                                  className="w-full h-full object-cover"
-                                />
-                                <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white text-[9px] font-bold tracking-widest px-2.5 py-1 rounded-full uppercase pointer-events-none z-10 flex items-center space-x-1">
-                                  <Play size={8} fill="white" />
-                                  <span>Video Clip</span>
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="w-full h-full relative group cursor-zoom-in">
-                                <Image 
-                                  src={item.url} 
-                                  alt={session.title} 
-                                  fill
-                                  sizes="(max-width: 768px) 100vw, 50vw"
-                                  className="object-cover group-hover:scale-105 transition-all duration-700 ease-out"
-                                />
-                                <div className="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors"></div>
-                                <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-md text-[#1D1D1D] text-[9px] font-bold tracking-widest px-2.5 py-1 rounded-full uppercase pointer-events-none">
-                                  Image
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="h-full min-h-[200px] flex items-center justify-center border border-dashed border-[#1D1D1D]/10 rounded-sm bg-[#F7F3E6]/10 text-sm text-[#1D1D1D]/50 font-medium">
-                      No media attached to this session.
-                    </div>
-                  )}
+                  <SessionMediaGrid title={session.title} media={media} />
                 </div>
               </div>
             );
@@ -163,7 +118,7 @@ export default async function SessionsPage() {
 
       </main>
 
-      <Footer />
+      <Footer settings={settings} />
     </div>
   );
 }
