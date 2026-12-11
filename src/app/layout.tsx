@@ -2,11 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "FootprintsEnergy - Quality Natural Products",
-  description: "Your trusted source for local, high-quality natural products and cures.",
-  icons: {
-    icon: "/images/footsprintLogo.jpeg",
-  },
+  title: "Footprints Energy | Global Commodity & Energy Trade",
+  description:
+    "Specialists in the sourcing and supply of sugar, animal protein, grains, and energy derivatives across global markets.",
 };
 
 export default function RootLayout({
